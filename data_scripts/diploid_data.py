@@ -130,13 +130,31 @@ def construct_diplotype(cenhap_1: str, cenhap_2: str) -> Diplotype:
     else:
         return cenhap_2, cenhap_1
 
-def extract_guess(log_file: str) -> Tuple[str, str]:
-    """Read haplotype pair from file."""
+def extract_guess(log_file: str) -> Tuple[List[str], List[str], Diplotype]:
+    """Look up the sampled haplotypes & cenhap.
+    
+    Pulls specific sampled haplotypes via
+        Selected haplotype <name> with score <score>
+    And then n & cenhap via
+        Best guess: use <n> haplotypes & sample cenhap = <cenhap>.
+
+    Returns
+    - A list of the haplotypes selected, in order
+    - A list of their scores, in order
+    - How many haplotypes from that were subsampled for the graph
+    - The diplotype we guessed for this sample
+    """
+    sampled_haps = []
+    scores = []
     with open(log_file) as file:
         for line in file:
             parts = line.strip().split()
+            if line.startswith('Selected haplotype'):
+                sampled_haps.append(parts[2])
+                scores.append(parts[5])
             if line.startswith('Best guess'):
-                return construct_diplotype(parts[9], parts[11])
+                diplotype = construct_diplotype(parts[9], parts[11])
+                return sampled_haps, scores, diplotype
     raise ValueError('No cenhap guess found in log file')
 
 def count_matches(guess: Diplotype, truth: Diplotype) -> int:
@@ -181,8 +199,8 @@ if __name__ == '__main__':
     cenhap_tables = read_all_cenhap_tables(args.cenhap_dir)
     samples = sorted(read_sample_list(args.sample_list))
 
-    column_titles = ['Chromosome', 'Sample', 
-                     'Truth cenhaps', 'Guessed cenhaps']
+    column_titles = ['Chromosome', 'Sample', 'Truth cenhaps', 'Guessed cenhaps',
+                     'Sampled haplotype names', 'Sampled haplotype scores']
     for (ref, realness, tool) in ALN_COMBOS:
         aln_group = f'{ref} {tool} {realness}'
         column_titles += [f'{aln_group} identity', f'{aln_group} correctness',
@@ -204,9 +222,11 @@ if __name__ == '__main__':
                 
                 guess_log = os.path.join(args.log_dir, 
                                         f'{chrom}.{name}.{GUESS_SUFFIX}')
-                guessed_cenhaps = extract_guess(guess_log)
+                sampled_haps, scores, guessed_cenhaps = extract_guess(guess_log)
                 items_to_write += [','.join(true_cenhaps),
-                                    ','.join(guessed_cenhaps)]
+                                   ','.join(guessed_cenhaps),
+                                   ','.join(sampled_haps),
+                                   ','.join(scores)]
                 
                 match_count = count_matches(guessed_cenhaps, true_cenhaps)
                 if match_count == 2:
@@ -216,7 +236,7 @@ if __name__ == '__main__':
                 total += 1
             except:
                 # Failed to get cenhap data
-                items_to_write += ['None', 'None']
+                items_to_write += ['None', 'None', 'None', 'None']
             
             # Dump in alignment stats as well
             stats_file = os.path.join(
