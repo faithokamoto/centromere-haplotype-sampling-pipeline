@@ -138,7 +138,11 @@ def guess_cenhap(sampled: List[SampledHaplotype], cenhap_table: Dict[str, str],
     """
 
     if ploidy == 1:
-        return cenhap_table.get(sampled[0].name)
+        for haplo in sampled:
+            if not cenhap_table.get(haplo.name) is None:
+                return cenhap_table.get(haplo.name)
+        # None of these had an actual cenhap assignment; sad
+        return None
     elif ploidy == 2:
         # Find cenhaps in use
         cenhaps_sampled = set()
